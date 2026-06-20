@@ -7,6 +7,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -172,7 +178,7 @@ private fun StarsBackgroundOverlay(
             .fillMaxSize(),
         painter = painterResource(R.drawable.stars_image),
         contentDescription = null,
-        contentScale = ContentScale.FillHeight
+        contentScale = ContentScale.Crop
     )
 }
 //endregion
@@ -477,14 +483,14 @@ private fun rememberPagerHandoffNestedScrollConnection(
     pagerState: PagerState,
     scope: CoroutineScope,
     maxScrollPx: Float,
-): NestedScrollConnection = remember(state, pagerState, maxScrollPx) {
+): NestedScrollConnection = remember(state, pagerState, scope, maxScrollPx) {
     object : NestedScrollConnection {
-        var isHandlingOff = false
+        private var isHandlingHandoff = false
 
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (isHandlingOff) {
+            if (isHandlingHandoff) {
                 scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
-                return available
+                return Offset(x = 0f, y = available.y)
             }
             return Offset.Zero
         }
@@ -494,19 +500,19 @@ private fun rememberPagerHandoffNestedScrollConnection(
             available: Offset,
             source: NestedScrollSource,
         ): Offset {
-            if (!isHandlingOff && available.y > 0f && !pagerState.canScrollBackward) {
-                isHandlingOff = true
+            if (!isHandlingHandoff && available.y > 0f && !pagerState.canScrollBackward) {
+                isHandlingHandoff = true
                 scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
-                return available
+                return Offset(x = 0f, y = available.y)
             }
             return Offset.Zero
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (isHandlingOff) {
-                isHandlingOff = false
+            if (isHandlingHandoff) {
+                isHandlingHandoff = false
                 state.settleScroll(velocityPx = available.y, maxPx = maxScrollPx)
-                return available
+                return Velocity(x = 0f, y = available.y)
             }
             return Velocity.Zero
         }
@@ -532,7 +538,7 @@ private fun pageTranslationY(
 // region Swipe hint
 @Composable
 private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
-    val baseColors = listOf(Color(0xFFFFFFFF), Color(0x70FFFFFF), Color(0x80FFFFFF))
+    val infiniteTransition = rememberInfiniteTransition()
 
     Column(
         modifier = Modifier
@@ -555,14 +561,35 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.dropShadow(blur = 48.dp, color = { Color(0x70FFFFFF) }),
         ) {
-            baseColors.forEach { baseColor ->
+            for (index in 0 until 3) {
+                val delay = (2 - index) * 200
+                val alphaState = infiniteTransition.animateFloat(
+                    initialValue = 0.3f,
+                    targetValue = 0.3f,
+                    animationSpec = infiniteRepeatable(
+                        animation = keyframes {
+                            durationMillis = 1200
+                            0.3f at 0
+                            0.3f at delay
+                            1.0f at delay + 200
+                            0.3f at delay + 400
+                            0.3f at 1200
+                        },
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "ArrowAlpha_$index"
+                )
+
                 Icon(
                     painter = painterResource(id = R.drawable.ic_arrow_up),
-                    tint = baseColor,
+                    tint = Color.White,
                     contentDescription = null,
                     modifier = Modifier
                         .width(16.dp)
-                        .height(20.dp),
+                        .height(20.dp)
+                        .graphicsLayer {
+                            alpha = alphaState.value
+                        },
                 )
             }
         }
@@ -571,13 +598,13 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
             fontFamily = RubikFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 16.sp,
-            color = Color(0xFFFFFFFF),
+            color = Color.White,
         )
     }
 }
 
+//endregion
 // region planet card
-
 @Composable
 private fun PlanetCard(planet: PlanetUiState, modifier: Modifier = Modifier) {
     Box(
@@ -788,7 +815,7 @@ private fun rememberDragScrollState(pageCount: Int): DragScrollState {
 
 // endregion
 
-// region utils
+// region modifiers
 
 private fun Modifier.dropShadow(
     shape: Shape = CircleShape,
@@ -838,9 +865,9 @@ private object AnimationConstants {
     )
 
     val TransitionSpringSpec = spring(
-        dampingRatio = 0.62f,
-        stiffness = 280f,
-        visibilityThreshold = 0.0005f,
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = 500f,
+        visibilityThreshold = 0.0001f,
     )
 }
 
@@ -871,7 +898,7 @@ private object LayoutConstants {
     const val BOUNCE_OVERSHOOT_MAX_FRACTION = 0.01f
     const val SCROLL_FRACTION_MIN = -0.15f
     const val SCROLL_FRACTION_MAX = 1.15f
-    const val SCROLL_AREA_HEIGHT_FRACTION = 0.35f
+    const val SCROLL_AREA_HEIGHT_FRACTION = 0.55f
     const val FLING_VELOCITY_THRESHOLD = 0.2f
     const val SCROLL_SETTLE_MIDPOINT = 0.5f
 }
