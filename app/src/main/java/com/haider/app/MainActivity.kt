@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativePaint
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -81,6 +80,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -94,60 +94,55 @@ import kotlinx.coroutines.launch
 import kotlin.time.DurationUnit
 import androidx.compose.ui.graphics.lerp as lerpColor
 
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            SolarExplorationScreen(modifier = Modifier.fillMaxSize())
-        }
+        setContent { SolarExplorationScreen(modifier = Modifier.fillMaxSize()) }
     }
 }
 
-
-// region Screen Content
+// region Screen
 @Composable
 private fun SolarExplorationScreen(modifier: Modifier = Modifier) {
     val dragState = rememberDragScrollState(pageCount = defaultPlanets.size)
 
     Box(modifier = modifier.background(color = Color(0xFF0D0608))) {
         GradientBackgroundOverlay(scrollFractionProvider = { dragState.scrollFraction })
-        StarsBackgroundOverlay()
+        Image(
+            modifier = Modifier.fillMaxSize(),
+            painter = painterResource(R.drawable.stars_image),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+        )
         BoxWithConstraints(modifier = Modifier.systemBarsPadding()) {
             val density = LocalDensity.current
             val halfHeightPx = with(density) { maxHeight.toPx() } / 2f
-            val maxScrollPx = maxHeight.scrollAreaMaxPx(density)
-            val earthTopPadding = maxHeight.earthTopPadding()
+            val metrics =
+                remember(maxHeight, density) { ScreenLayoutMetrics.from(maxHeight, density) }
             var earthIntrinsicHeightPx by remember { mutableFloatStateOf(0f) }
+
             HeadersContainer(halfHeightPx = halfHeightPx, state = dragState)
             EarthContainer(
-                earthMaxScale = maxHeight.earthMaxScale(),
-                earthTopPadding = earthTopPadding,
-                maxScrollPx = maxScrollPx,
+                metrics = metrics,
                 state = dragState,
                 onIntrinsicHeightMeasured = { earthIntrinsicHeightPx = it },
             )
             PlanetsVerticalPager(
                 halfHeightPx = halfHeightPx,
-                maxScrollPx = maxScrollPx,
-                earthTopPaddingPx = with(density) { earthTopPadding.toPx() },
+                metrics = metrics,
                 earthIntrinsicHeightProvider = { earthIntrinsicHeightPx },
-                earthMaxScale = maxHeight.earthMaxScale(),
-                pagerBottomPadding = maxHeight.pagerBottomPadding(),
                 state = dragState,
             )
             SwipeUpHint(halfHeightPx = halfHeightPx, state = dragState)
         }
     }
 }
-//endregion
 
-// region background
 @Composable
 private fun GradientBackgroundOverlay(
     scrollFractionProvider: () -> Float,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
@@ -168,22 +163,9 @@ private fun GradientBackgroundOverlay(
             }
     )
 }
+// endregion
 
-@Composable
-private fun StarsBackgroundOverlay(
-    modifier: Modifier = Modifier,
-) {
-    Image(
-        modifier = modifier
-            .fillMaxSize(),
-        painter = painterResource(R.drawable.stars_image),
-        contentDescription = null,
-        contentScale = ContentScale.Crop
-    )
-}
-//endregion
-// region header
-
+// region Header
 @Composable
 private fun BoxScope.HeadersContainer(halfHeightPx: Float, state: DragScrollState) {
     PagerHeaderText(
@@ -191,33 +173,32 @@ private fun BoxScope.HeadersContainer(halfHeightPx: Float, state: DragScrollStat
         subtitle = "A tiny blue world drifting\nthrough the endless dark.",
         titleFontSize = 64.sp,
         modifier = Modifier
-            .align(alignment = Alignment.TopCenter)
+            .align(Alignment.TopCenter)
             .padding(top = 58.dp)
             .graphicsLayer {
-                val phaseProgress = phaseProgressUnclamped(
+                val progress = phaseProgressUnclamped(
                     state.scrollFraction,
                     AnimationPhases.EXIT_START,
-                    AnimationPhases.EXIT_END,
+                    AnimationPhases.EXIT_END
                 )
-                translationY = lerp(0f, -halfHeightPx, phaseProgress)
+                translationY = lerp(0f, -halfHeightPx, progress)
             },
     )
-
     PagerHeaderText(
         title = "Our Solar System",
         subtitle = "Earth is only one small part of a much larger story.",
         titleFontSize = 24.sp,
         modifier = Modifier
-            .align(alignment = Alignment.TopCenter)
-            .zIndex(zIndex = 10f)
+            .align(Alignment.TopCenter)
+            .zIndex(10f)
             .padding(top = 124.dp)
             .graphicsLayer {
-                val phaseProgress = phaseProgressUnclamped(
+                val progress = phaseProgressUnclamped(
                     state.scrollFraction,
                     AnimationPhases.ENTER_START,
-                    AnimationPhases.ENTER_END,
+                    AnimationPhases.ENTER_END
                 )
-                translationY = lerp(-halfHeightPx, 0f, phaseProgress)
+                translationY = lerp(-halfHeightPx, 0f, progress)
             },
     )
 }
@@ -227,7 +208,7 @@ private fun PagerHeaderText(
     title: String,
     subtitle: String,
     titleFontSize: TextUnit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -239,26 +220,57 @@ private fun PagerHeaderText(
             fontSize = titleFontSize,
             fontFamily = RubikFontFamily,
             fontWeight = FontWeight.Bold,
-            color = Color(0xE0FFFFFF),
+            color = Color(0xE0FFFFFF)
         )
         Text(
             text = subtitle,
             fontSize = 16.sp,
             fontFamily = LilyScriptOneFontFamily,
-            color = Color(0xCCFFFFFF),
+            color = Color(0xCCFFFFFF)
         )
     }
 }
-
-//endregion
+// endregion
 
 // region Earth
+@Immutable
+private data class ScreenLayoutMetrics(
+    val earthMaxScale: Float,
+    val earthTopPadding: Dp,
+    val earthTopPaddingPx: Float,
+    val pagerBottomPadding: Dp,
+    val dragMaxScrollPx: Float,
+) {
+    companion object {
+        fun from(containerHeight: Dp, density: Density): ScreenLayoutMetrics {
+            val heightDp = containerHeight.value
+            val earthTopPadding = heightDp.clampedDp(
+                heightFraction = LayoutConstants.EARTH_TOP_PADDING_HEIGHT_FRACTION,
+                minDp = LayoutConstants.EARTH_TOP_PADDING_MIN_DP,
+                maxDp = LayoutConstants.EARTH_TOP_PADDING_MAX_DP,
+            )
+            return ScreenLayoutMetrics(
+                earthMaxScale = heightDp.clampedFraction(
+                    divisor = LayoutConstants.EARTH_SCALE_HEIGHT_DIVISOR,
+                    min = LayoutConstants.EARTH_SCALE_MIN,
+                    max = LayoutConstants.EARTH_SCALE_MAX,
+                ),
+                earthTopPadding = earthTopPadding,
+                earthTopPaddingPx = with(density) { earthTopPadding.toPx() },
+                pagerBottomPadding = heightDp.clampedDp(
+                    heightFraction = LayoutConstants.PAGER_BOTTOM_PADDING_HEIGHT_FRACTION,
+                    minDp = LayoutConstants.PAGER_BOTTOM_PADDING_MIN_DP,
+                    maxDp = LayoutConstants.PAGER_BOTTOM_PADDING_MAX_DP,
+                ),
+                dragMaxScrollPx = with(density) { containerHeight.toPx() } * LayoutConstants.SCROLL_AREA_HEIGHT_FRACTION,
+            )
+        }
+    }
+}
 
 @Composable
 private fun EarthContainer(
-    earthMaxScale: Float,
-    earthTopPadding: Dp,
-    maxScrollPx: Float,
+    metrics: ScreenLayoutMetrics,
     state: DragScrollState,
     onIntrinsicHeightMeasured: (Float) -> Unit,
 ) {
@@ -272,13 +284,12 @@ private fun EarthContainer(
                 state = state,
                 scope = scope,
                 tracker = tracker,
-                maxScrollPx = maxScrollPx,
+                maxScrollPx = metrics.dragMaxScrollPx,
             )
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                 layout(width = constraints.maxWidth, height = constraints.maxHeight) {
-                    val alignY =
-                        (lerp(start = 1f, stop = -1f, fraction = state.scrollFraction) + 1f) / 2f
+                    val alignY = (lerp(1f, -1f, state.scrollFraction) + 1f) / 2f
                     val y = ((constraints.maxHeight - placeable.height) * alignY).toInt()
                     val x = (constraints.maxWidth - placeable.width) / 2
                     placeable.placeRelative(x = x, y = y)
@@ -289,13 +300,13 @@ private fun EarthContainer(
             painter = painterResource(id = R.drawable.earth_background),
             contentDescription = "Earth Primary Perspective View",
             modifier = Modifier
-                .padding(top = earthTopPadding)
+                .padding(top = metrics.earthTopPadding)
                 .onSizeChanged { size -> onIntrinsicHeightMeasured(size.height.toFloat()) }
                 .graphicsLayer {
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                     val scale = earthScale(
                         scrollFraction = state.scrollFraction,
-                        earthMaxScale = earthMaxScale
+                        earthMaxScale = metrics.earthMaxScale
                     )
                     scaleX = scale
                     scaleY = scale
@@ -309,7 +320,7 @@ private fun EarthContainer(
                             state.scrollFraction
                         )
                     },
-                    offsetY = (12).dp,
+                    offsetY = 12.dp,
                     blur = 50.dp,
                 )
         )
@@ -318,25 +329,22 @@ private fun EarthContainer(
 
 private fun earthScale(scrollFraction: Float, earthMaxScale: Float): Float {
     val baseScale = lerp(earthMaxScale, 1f, scrollFraction)
-    val dragSqueeze = run {
-        val distFromSettled = minOf(scrollFraction, 1f - scrollFraction).coerceIn(0f, 0.5f) / 0.5f
-        lerp(1f, 0.92f, distFromSettled)
-    }
+    val distFromSettled = minOf(scrollFraction, 1f - scrollFraction).coerceIn(0f, 0.5f) / 0.5f
+    val dragSqueeze = lerp(1f, 0.92f, distFromSettled)
     return baseScale * dragSqueeze
 }
 
 private fun earthVisualBottomPx(
     scrollFraction: Float,
     containerHeightPx: Float,
-    earthTopPaddingPx: Float,
     earthIntrinsicHeightPx: Float,
-    earthMaxScale: Float,
+    metrics: ScreenLayoutMetrics,
 ): Float {
-    val placeableHeightPx = earthTopPaddingPx + earthIntrinsicHeightPx
-    val alignY = (lerp(start = 1f, stop = -1f, fraction = scrollFraction) + 1f) / 2f
+    val placeableHeightPx = metrics.earthTopPaddingPx + earthIntrinsicHeightPx
+    val alignY = (lerp(1f, -1f, scrollFraction) + 1f) / 2f
     val containerTop = (containerHeightPx - placeableHeightPx) * alignY
-    val scale = earthScale(scrollFraction = scrollFraction, earthMaxScale = earthMaxScale)
-    return containerTop + earthTopPaddingPx + earthIntrinsicHeightPx * scale
+    val scale = earthScale(scrollFraction = scrollFraction, earthMaxScale = metrics.earthMaxScale)
+    return containerTop + metrics.earthTopPaddingPx + earthIntrinsicHeightPx * scale
 }
 
 private fun Modifier.verticalDragToScroll(
@@ -344,83 +352,75 @@ private fun Modifier.verticalDragToScroll(
     scope: CoroutineScope,
     tracker: VelocityTracker,
     maxScrollPx: Float,
-): Modifier = this.pointerInput(state, maxScrollPx) {
+): Modifier = pointerInput(state, maxScrollPx) {
+    fun settle() = scope.launch {
+        state.settleScroll(
+            velocityPx = tracker.calculateVelocity().y,
+            maxPx = maxScrollPx
+        )
+    }
+
     detectVerticalDragGestures(
         onDragStart = { tracker.resetTracking() },
-        onDragEnd = {
-            val velocity = tracker.calculateVelocity().y
-            scope.launch { state.settleScroll(velocityPx = velocity, maxPx = maxScrollPx) }
-        },
-        onDragCancel = {
-            val velocity = tracker.calculateVelocity().y
-            scope.launch { state.settleScroll(velocityPx = velocity, maxPx = maxScrollPx) }
-        },
+        onDragEnd = { settle() },
+        onDragCancel = { settle() },
         onVerticalDrag = { change, dragAmount ->
-            val canConsume = (dragAmount < 0 && state.scrollFraction < 1f) ||
-                    (dragAmount > 0 && state.scrollFraction > 0f)
+            val canConsume =
+                (dragAmount < 0 && state.scrollFraction < 1f) || (dragAmount > 0 && state.scrollFraction > 0f)
             if (canConsume) {
                 change.consume()
-                tracker.addPosition(
-                    timeMillis = change.uptimeMillis,
-                    position = change.position,
-                )
+                tracker.addPosition(timeMillis = change.uptimeMillis, position = change.position)
                 scope.launch { state.snapScroll(dragAmount = dragAmount, maxPx = maxScrollPx) }
             }
         },
     )
 }
-
 // endregion
-// region planets pager
 
+// region Planets pager
 @Composable
 private fun PlanetsVerticalPager(
     halfHeightPx: Float,
-    maxScrollPx: Float,
-    earthTopPaddingPx: Float,
+    metrics: ScreenLayoutMetrics,
     earthIntrinsicHeightProvider: () -> Float,
-    earthMaxScale: Float,
-    pagerBottomPadding: Dp,
     state: DragScrollState,
 ) {
     val pagerState = state.pagerState
     val scope = rememberCoroutineScope()
     val gapPx = with(LocalDensity.current) { LayoutConstants.PAGER_EARTH_GAP_DP.dp.toPx() }
-
     val nestedScrollConnection = rememberPagerHandoffNestedScrollConnection(
         state = state,
         pagerState = pagerState,
         scope = scope,
-        maxScrollPx = maxScrollPx,
+        maxScrollPx = metrics.dragMaxScrollPx,
     )
 
     VerticalPager(
         state = pagerState,
         beyondViewportPageCount = defaultPlanets.size,
         pageSize = PageSize.Fixed(260.dp),
-        contentPadding = PaddingValues(bottom = pagerBottomPadding + 400.dp),
+        contentPadding = PaddingValues(bottom = metrics.pagerBottomPadding + 400.dp),
         flingBehavior = PagerDefaults.flingBehavior(
             state = pagerState,
             snapPositionalThreshold = LayoutConstants.PAGER_SNAP_POSITIONAL_THRESHOLD,
             snapAnimationSpec = AnimationConstants.LayoutTweenSpec,
         ),
         modifier = Modifier
-            .zIndex(zIndex = 10f)
+            .zIndex(10f)
             .fillMaxSize()
             .layout { measurable, constraints ->
                 val earthBottomPx = earthVisualBottomPx(
                     scrollFraction = state.scrollFraction,
                     containerHeightPx = constraints.maxHeight.toFloat(),
-                    earthTopPaddingPx = earthTopPaddingPx,
                     earthIntrinsicHeightPx = earthIntrinsicHeightProvider(),
-                    earthMaxScale = earthMaxScale,
+                    metrics = metrics,
                 )
                 val top = (earthBottomPx + gapPx).coerceIn(0f, constraints.maxHeight.toFloat())
                 val pagerHeight = (constraints.maxHeight - top).coerceAtLeast(0f)
                 val placeable = measurable.measure(
                     constraints.copy(
                         minHeight = pagerHeight.toInt(),
-                        maxHeight = pagerHeight.toInt(),
+                        maxHeight = pagerHeight.toInt()
                     )
                 )
                 layout(width = constraints.maxWidth, height = constraints.maxHeight) {
@@ -429,35 +429,28 @@ private fun PlanetsVerticalPager(
             }
             .nestedScroll(connection = nestedScrollConnection)
             .graphicsLayer {
-                val phaseProgress = phaseProgressUnclamped(
+                val progress = phaseProgressUnclamped(
                     state.scrollFraction,
                     AnimationPhases.ENTER_START,
                     AnimationPhases.ENTER_END
                 )
-                translationY = lerp(halfHeightPx, 0f, phaseProgress)
+                translationY = lerp(halfHeightPx, 0f, progress)
             }
     ) { page ->
         Box(
             contentAlignment = Alignment.TopCenter,
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(zIndex = page.toFloat())
+                .zIndex(page.toFloat())
                 .graphicsLayer {
-                    val isUnrevealed =
-                        page > pagerState.currentPage || (page == pagerState.currentPage && pagerState.currentPageOffsetFraction > 0f)
+                    val isUnrevealed = page > pagerState.currentPage ||
+                            (page == pagerState.currentPage && pagerState.currentPageOffsetFraction > 0f)
                     val stackOffsetPx = page * LayoutConstants.PAGER_STACK_OFFSET_DP.dp.toPx()
-                    translationY = pageTranslationY(
-                        pagerState = pagerState,
-                        page = page,
-                        pageHeightPx = size.height,
-                        stackOffsetPx = stackOffsetPx,
-                    )
-
+                    translationY = pageTranslationY(pagerState, page, size.height, stackOffsetPx)
                     if (isUnrevealed) {
-                        val overshoot = state.boundedOvershoot
-                        scaleY = 1f - overshoot * LayoutConstants.PAGE_BOUNCE_SQUISH_AMOUNT
+                        scaleY =
+                            1f - state.boundedOvershoot * LayoutConstants.PAGE_BOUNCE_SQUISH_AMOUNT
                     }
-
                     transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 1f)
                 },
         ) {
@@ -488,33 +481,27 @@ private fun rememberPagerHandoffNestedScrollConnection(
         private var isHandlingHandoff = false
 
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (isHandlingHandoff) {
-                scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
-                return Offset(x = 0f, y = available.y)
-            }
-            return Offset.Zero
+            if (!isHandlingHandoff) return Offset.Zero
+            scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
+            return Offset(x = 0f, y = available.y)
         }
 
         override fun onPostScroll(
             consumed: Offset,
             available: Offset,
-            source: NestedScrollSource,
+            source: NestedScrollSource
         ): Offset {
-            if (!isHandlingHandoff && available.y > 0f && !pagerState.canScrollBackward) {
-                isHandlingHandoff = true
-                scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
-                return Offset(x = 0f, y = available.y)
-            }
-            return Offset.Zero
+            if (isHandlingHandoff || available.y <= 0f || pagerState.canScrollBackward) return Offset.Zero
+            isHandlingHandoff = true
+            scope.launch { state.snapScroll(dragAmount = available.y, maxPx = maxScrollPx) }
+            return Offset(x = 0f, y = available.y)
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (isHandlingHandoff) {
-                isHandlingHandoff = false
-                state.settleScroll(velocityPx = available.y, maxPx = maxScrollPx)
-                return Velocity(x = 0f, y = available.y)
-            }
-            return Velocity.Zero
+            if (!isHandlingHandoff) return Velocity.Zero
+            isHandlingHandoff = false
+            state.settleScroll(velocityPx = available.y, maxPx = maxScrollPx)
+            return Velocity(x = 0f, y = available.y)
         }
     }
 }
@@ -523,7 +510,7 @@ private fun pageTranslationY(
     pagerState: PagerState,
     page: Int,
     pageHeightPx: Float,
-    stackOffsetPx: Float,
+    stackOffsetPx: Float
 ): Float {
     val pageOffsetFraction = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
     return if (pageOffsetFraction > 0) {
@@ -532,7 +519,6 @@ private fun pageTranslationY(
         (pageOffsetFraction * pageHeightPx).coerceAtLeast(stackOffsetPx)
     }
 }
-
 // endregion
 
 // region Swipe hint
@@ -546,12 +532,12 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
             .align(Alignment.BottomCenter)
             .zIndex(10f)
             .graphicsLayer {
-                val phaseProgress = phaseProgressUnclamped(
+                val progress = phaseProgressUnclamped(
                     state.scrollFraction,
                     AnimationPhases.EXIT_START,
-                    AnimationPhases.EXIT_END,
+                    AnimationPhases.EXIT_END
                 )
-                translationY = lerp(0f, halfHeightPx, phaseProgress)
+                translationY = lerp(0f, halfHeightPx, progress)
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -561,7 +547,7 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.dropShadow(blur = 48.dp, color = { Color(0x70FFFFFF) }),
         ) {
-            for (index in 0 until 3) {
+            repeat(3) { index ->
                 val delay = (2 - index) * 200
                 val alphaState = infiniteTransition.animateFloat(
                     initialValue = 0.3f,
@@ -575,11 +561,10 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
                             0.3f at delay + 400
                             0.3f at 1200
                         },
-                        repeatMode = RepeatMode.Restart
+                        repeatMode = RepeatMode.Restart,
                     ),
-                    label = "ArrowAlpha_$index"
+                    label = "ArrowAlpha_$index",
                 )
-
                 Icon(
                     painter = painterResource(id = R.drawable.ic_arrow_up),
                     tint = Color.White,
@@ -587,9 +572,7 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
                     modifier = Modifier
                         .width(16.dp)
                         .height(20.dp)
-                        .graphicsLayer {
-                            alpha = alphaState.value
-                        },
+                        .graphicsLayer { alpha = alphaState.value },
                 )
             }
         }
@@ -602,15 +585,12 @@ private fun BoxScope.SwipeUpHint(halfHeightPx: Float, state: DragScrollState) {
         )
     }
 }
+// endregion
 
-//endregion
-// region planet card
+// region Planet card
 @Composable
 private fun PlanetCard(planet: PlanetUiState, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -634,62 +614,35 @@ private fun PlanetCard(planet: PlanetUiState, modifier: Modifier = Modifier) {
                     fontFamily = RubikFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = Color(0xE0FFFFFF),
+                    color = Color(0xE0FFFFFF)
                 )
                 Text(
                     text = planet.subtitle,
                     fontFamily = RubikFontFamily,
                     fontSize = 14.sp,
-                    color = Color(0xA8FFFFFF),
+                    color = Color(0xA8FFFFFF)
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .padding(top = 24.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MetricEntry(
-                    modifier = Modifier.weight(1f),
-                    title = "You Would Weigh",
-                    icon = painterResource(id = R.drawable.ic_weight_scale),
-                    metricValue = planet.weightText,
-                )
-                MetricDivider()
-                MetricEntry(
-                    modifier = Modifier.weight(1f),
-                    title = "One Day",
-                    icon = painterResource(id = R.drawable.ic_sun),
-                    metricValue = planet.dayDurationText,
-                )
-            }
-
+            MetricRow(
+                modifier = Modifier.padding(top = 24.dp),
+                left = MetricSpec("You Would Weigh", R.drawable.ic_weight_scale, planet.weightText),
+                right = MetricSpec("One Day", R.drawable.ic_sun, planet.dayDurationText),
+            )
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = Color(0x29FFFFFF),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MetricEntry(
-                    modifier = Modifier.weight(1f),
-                    title = "Temperature",
-                    icon = painterResource(id = R.drawable.ic_temperature),
-                    metricValue = planet.temperatureText,
-                    metricNote = planet.temperatureNote,
-                )
-                MetricDivider()
-                MetricEntry(
-                    modifier = Modifier.weight(1f),
-                    title = "Additional info",
-                    icon = painterResource(R.drawable.ic_alert),
-                    metricValue = planet.funFact,
-                )
-            }
+            MetricRow(
+                left = MetricSpec(
+                    "Temperature",
+                    R.drawable.ic_temperature,
+                    planet.temperatureText,
+                    planet.temperatureNote
+                ),
+                right = MetricSpec("Additional info", R.drawable.ic_alert, planet.funFact),
+            )
         }
         Image(
             painter = painterResource(planet.imageRes),
@@ -701,79 +654,84 @@ private fun PlanetCard(planet: PlanetUiState, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun MetricDivider() = VerticalDivider(
-    thickness = 0.5.dp,
-    color = Color(0x29FFFFFF),
-    modifier = Modifier.height(32.dp),
+private data class MetricSpec(
+    val title: String,
+    val iconRes: Int,
+    val value: String,
+    val note: String? = null
 )
 
 @Composable
-private fun MetricEntry(
-    modifier: Modifier = Modifier,
-    title: String,
-    icon: Painter,
-    metricValue: String,
-    metricNote: String? = null,
-) {
+private fun MetricRow(left: MetricSpec, right: MetricSpec, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MetricEntry(modifier = Modifier.weight(1f), spec = left)
+        VerticalDivider(
+            thickness = 0.5.dp,
+            color = Color(0x29FFFFFF),
+            modifier = Modifier.height(32.dp)
+        )
+        MetricEntry(modifier = Modifier.weight(1f), spec = right)
+    }
+}
+
+@Composable
+private fun MetricEntry(spec: MetricSpec, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = icon,
+            painter = painterResource(id = spec.iconRes),
             contentDescription = null,
-            tint = Color(0xA8FFFFFF),
+            tint = Color(0xA8FFFFFF)
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = title,
+                text = spec.title,
                 fontFamily = RubikFontFamily,
                 fontSize = 12.sp,
-                color = Color(0xA8FFFFFF),
+                color = Color(0xA8FFFFFF)
             )
             Row {
                 Text(
-                    text = metricValue,
+                    text = spec.value,
                     fontFamily = RubikFontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
-                    color = Color(0xE0FFFFFF),
+                    color = Color(0xE0FFFFFF)
                 )
-                if (metricNote != null) {
+                if (spec.note != null) {
                     Text(
                         text = ", ",
                         fontFamily = RubikFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xE0FFFFFF),
+                        color = Color(0xE0FFFFFF)
                     )
                     Text(
-                        text = metricNote,
+                        text = spec.note,
                         fontFamily = RubikFontFamily,
                         fontSize = 12.sp,
-                        color = Color(0xA8FFFFFF),
+                        color = Color(0xA8FFFFFF)
                     )
                 }
             }
         }
     }
 }
-
 // endregion
 
-// region drag state
+// region Drag state
 @Stable
 class DragScrollState(val pagerState: PagerState) {
     private val _scrollFraction = Animatable(initialValue = 0f)
 
     val scrollFraction: Float get() = _scrollFraction.value
 
-
     val boundedOvershoot: Float
-        get() = scrollFraction.overshootPastNearestBound()
-            .coerceIn(0f, LayoutConstants.BOUNCE_OVERSHOOT_MAX_FRACTION)
-            .let { it / LayoutConstants.BOUNCE_OVERSHOOT_MAX_FRACTION }
+        get() = (scrollFraction.overshootPastNearestBound()
+            .coerceIn(0f, LayoutConstants.BOUNCE_OVERSHOOT_MAX_FRACTION) /
+                LayoutConstants.BOUNCE_OVERSHOOT_MAX_FRACTION)
 
     suspend fun snapScroll(dragAmount: Float, maxPx: Float) {
         _scrollFraction.snapTo(
@@ -786,7 +744,6 @@ class DragScrollState(val pagerState: PagerState) {
 
     suspend fun settleScroll(velocityPx: Float, maxPx: Float) {
         val velocityFractionPerSecond = -velocityPx / maxPx
-
         val target = when {
             velocityFractionPerSecond > LayoutConstants.FLING_VELOCITY_THRESHOLD -> 1f
             velocityFractionPerSecond < -LayoutConstants.FLING_VELOCITY_THRESHOLD -> 0f
@@ -812,11 +769,9 @@ private fun rememberDragScrollState(pageCount: Int): DragScrollState {
     val pagerState = rememberPagerState(pageCount = { pageCount })
     return remember(pagerState) { DragScrollState(pagerState = pagerState) }
 }
-
 // endregion
 
-// region modifiers
-
+// region Modifiers
 private fun Modifier.dropShadow(
     shape: Shape = CircleShape,
     color: () -> Color,
@@ -824,14 +779,10 @@ private fun Modifier.dropShadow(
     offsetY: Dp = 4.dp,
     offsetX: Dp = 0.dp,
     spread: Dp = 0.dp,
-) = this.drawBehind {
-    val shadowSize = Size(
-        width = size.width + spread.toPx(),
-        height = size.height + spread.toPx(),
-    )
+) = drawBehind {
+    val shadowSize = Size(width = size.width + spread.toPx(), height = size.height + spread.toPx())
     val shadowOutline = shape.createOutline(shadowSize, layoutDirection, this)
     val paint = Paint().also { it.color = color() }
-
     if (blur.toPx() > 0) {
         paint.nativePaint.maskFilter = BlurMaskFilter(blur.toPx(), BlurMaskFilter.Blur.NORMAL)
     }
@@ -844,8 +795,7 @@ private fun Modifier.dropShadow(
 }
 // endregion
 
-// region animation & constants
-
+// region Animation & layout constants
 private object AnimationPhases {
     const val EXIT_START = 0f
     const val EXIT_END = LayoutConstants.SCROLL_SETTLE_MIDPOINT
@@ -857,12 +807,9 @@ private fun phaseProgressUnclamped(scrollFraction: Float, start: Float, end: Flo
     (scrollFraction - start) / (end - start)
 
 private object AnimationConstants {
-    const val GLOBAL_DURATION_MS = 600
+    private const val GLOBAL_DURATION_MS = 600
 
-    val LayoutTweenSpec = tween<Float>(
-        durationMillis = GLOBAL_DURATION_MS,
-        easing = EaseOut,
-    )
+    val LayoutTweenSpec = tween<Float>(durationMillis = GLOBAL_DURATION_MS, easing = EaseOut)
 
     val TransitionSpringSpec = spring(
         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -870,16 +817,6 @@ private object AnimationConstants {
         visibilityThreshold = 0.0001f,
     )
 }
-
-private val RubikFontFamily = FontFamily(
-    Font(resId = R.font.rubik_bold, FontWeight.Bold),
-    Font(resId = R.font.rubik_medium, FontWeight.Medium),
-    Font(resId = R.font.rubik_regular, FontWeight.Normal),
-)
-
-private val LilyScriptOneFontFamily = FontFamily(
-    Font(resId = R.font.lily_script_one_regular, FontWeight.Normal),
-)
 
 private object LayoutConstants {
     const val EARTH_SCALE_HEIGHT_DIVISOR = 300f
@@ -903,55 +840,36 @@ private object LayoutConstants {
     const val SCROLL_SETTLE_MIDPOINT = 0.5f
 }
 
+private val RubikFontFamily = FontFamily(
+    Font(resId = R.font.rubik_bold, FontWeight.Bold),
+    Font(resId = R.font.rubik_medium, FontWeight.Medium),
+    Font(resId = R.font.rubik_regular, FontWeight.Normal),
+)
+
+private val LilyScriptOneFontFamily =
+    FontFamily(Font(resId = R.font.lily_script_one_regular, FontWeight.Normal))
 // endregion
 
-// region helpers
-
-private fun Dp.scrollAreaMaxPx(density: Density): Float =
-    with(density) { toPx() } * LayoutConstants.SCROLL_AREA_HEIGHT_FRACTION
-
-private fun Dp.earthMaxScale(): Float = value.clampedFraction(
-    divisor = LayoutConstants.EARTH_SCALE_HEIGHT_DIVISOR,
-    min = LayoutConstants.EARTH_SCALE_MIN,
-    max = LayoutConstants.EARTH_SCALE_MAX,
-)
-
-private fun Dp.earthTopPadding(): Dp = value.clampedDp(
-    heightFraction = LayoutConstants.EARTH_TOP_PADDING_HEIGHT_FRACTION,
-    minDp = LayoutConstants.EARTH_TOP_PADDING_MIN_DP,
-    maxDp = LayoutConstants.EARTH_TOP_PADDING_MAX_DP,
-)
-
-private fun Dp.pagerBottomPadding(): Dp = value.clampedDp(
-    heightFraction = LayoutConstants.PAGER_BOTTOM_PADDING_HEIGHT_FRACTION,
-    minDp = LayoutConstants.PAGER_BOTTOM_PADDING_MIN_DP,
-    maxDp = LayoutConstants.PAGER_BOTTOM_PADDING_MAX_DP,
-)
-
+// region Numeric helpers
 private fun Float.clampedDp(heightFraction: Float, minDp: Float, maxDp: Float): Dp =
     (this * heightFraction).coerceIn(minDp, maxDp).dp
 
 private fun Float.clampedFraction(divisor: Float, min: Float, max: Float): Float =
     (this / divisor).coerceIn(min, max)
-
 // endregion
-// region data
 
+// region Data
 @Immutable
 data class Planet(
     val name: String,
     val description: String,
     val imageRes: Int,
-    val primaryColorHex: String,
     val estimatedTime: EstimatedTime,
     val weight: Weight,
     val temperature: Temperature,
     val funFact: String,
 ) {
-    data class EstimatedTime(
-        val value: Double,
-        val unit: DurationUnit
-    )
+    data class EstimatedTime(val value: Double, val unit: DurationUnit)
 
     @Immutable
     data class Temperature(val celsius: Int, val note: String? = null)
@@ -970,43 +888,32 @@ data class PlanetUiState(
     val temperatureNote: String?,
     val funFact: String,
     val imageRes: Int,
-    val colorHex: String,
 )
 
 private fun Planet.toUiState() = PlanetUiState(
     title = name,
     subtitle = description,
     weightText = "${weight.actualKg}kg → ${weight.estimatedKg}kg",
-    dayDurationText = buildString {
-        append(
-            if (estimatedTime.value % 1.0 == 0.0) {
-                estimatedTime.value.toInt()
-            } else {
-                estimatedTime.value
-            }
-        )
-        append(" ")
-        append(
-            when (estimatedTime.unit) {
-                DurationUnit.HOURS -> "Hours"
-                DurationUnit.DAYS -> "days"
-                else -> estimatedTime.unit.name.lowercase()
-            }
-        )
-    },
+    dayDurationText = "${estimatedTime.value.formatted()} ${estimatedTime.unit.label()}",
     temperatureText = "${temperature.celsius}°C",
     temperatureNote = temperature.note,
     funFact = funFact,
     imageRes = imageRes,
-    colorHex = primaryColorHex,
 )
+
+private fun Double.formatted(): String = if (this % 1.0 == 0.0) toInt().toString() else toString()
+
+private fun DurationUnit.label(): String = when (this) {
+    DurationUnit.HOURS -> "Hours"
+    DurationUnit.DAYS -> "days"
+    else -> name.lowercase()
+}
 
 private val defaultPlanets = listOf(
     Planet(
         name = "Saturn",
         description = "The Ring Master",
         imageRes = R.drawable.saturn_image,
-        primaryColorHex = "#AB4F2080",
         estimatedTime = Planet.EstimatedTime(10.7, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 74, actualKg = 70),
         temperature = Planet.Temperature(celsius = -178, note = "Bring a jacket"),
@@ -1016,7 +923,6 @@ private val defaultPlanets = listOf(
         name = "Mars",
         description = "The next colony",
         imageRes = R.drawable.mars_image,
-        primaryColorHex = "#FF844E80",
         estimatedTime = Planet.EstimatedTime(24.6, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 27, actualKg = 70),
         temperature = Planet.Temperature(celsius = -65, note = "Bring a jacket"),
@@ -1026,7 +932,6 @@ private val defaultPlanets = listOf(
         name = "Mercury",
         description = "The Fastest Planet",
         imageRes = R.drawable.mercury_image,
-        primaryColorHex = "#095B9180",
         estimatedTime = Planet.EstimatedTime(1408.0, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 26, actualKg = 70),
         temperature = Planet.Temperature(celsius = 167),
@@ -1036,7 +941,6 @@ private val defaultPlanets = listOf(
         name = "Venus",
         description = "The Toxic Beauty",
         imageRes = R.drawable.venus_image,
-        primaryColorHex = "#C69E4A80",
         estimatedTime = Planet.EstimatedTime(243.0, DurationUnit.DAYS),
         weight = Planet.Weight(estimatedKg = 65, actualKg = 70),
         temperature = Planet.Temperature(celsius = -465),
@@ -1046,7 +950,6 @@ private val defaultPlanets = listOf(
         name = "Jupiter",
         description = "The Heavy Giant",
         imageRes = R.drawable.jupiter_image,
-        primaryColorHex = "#FF833280",
         estimatedTime = Planet.EstimatedTime(9.9, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 177, actualKg = 70),
         temperature = Planet.Temperature(celsius = -110, note = "Bring a jacket"),
@@ -1056,7 +959,6 @@ private val defaultPlanets = listOf(
         name = "Uranus",
         description = "The Lazy Iceberg",
         imageRes = R.drawable.uranus_image,
-        primaryColorHex = "#31CFDB80",
         estimatedTime = Planet.EstimatedTime(17.0, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 62, actualKg = 70),
         temperature = Planet.Temperature(celsius = -224, note = "Bring 3 jackets"),
@@ -1066,10 +968,18 @@ private val defaultPlanets = listOf(
         name = "Neptune",
         description = "The Windy World",
         imageRes = R.drawable.neptune_image,
-        primaryColorHex = "#2CA6DB80",
         estimatedTime = Planet.EstimatedTime(16.0, DurationUnit.HOURS),
         weight = Planet.Weight(estimatedKg = 79, actualKg = 70),
         temperature = Planet.Temperature(celsius = -214, note = "Bring 3 jackets"),
         funFact = "Wind faster than Sound",
     ),
 )
+// endregion
+
+// region Preview
+@Preview
+@Composable
+private fun SolarExplorationScreenPreview() {
+    SolarExplorationScreen()
+}
+// endregion
